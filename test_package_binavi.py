@@ -5,7 +5,9 @@ import zipfile
 from igpsport_map_updater.package_binavi import (
     binavi_package_name,
     create_binavi_package,
+    find_matching_outputs,
     main_binavi_map,
+    parsed_map_files,
 )
 
 
@@ -32,6 +34,35 @@ def test_binavi_package_name_defaults_to_country_label(tmp_path):
     _write(base / "Router" / "IT0000N.rtd")
 
     assert binavi_package_name(main_binavi_map(base)) == "IGPSport-BiNavi-Italy-Experimental.zip"
+
+
+def test_find_matching_outputs_matches_tile_identity_across_generation_dates(tmp_path):
+    base = tmp_path / "IT00"
+    output = tmp_path / "output"
+    _write(base / "Maps" / "IT000026022039Y27X07X0A5.map")
+    generated = _write(output / "IT000026050739Y27X07X0A5.map")
+    _write(output / "IT000026050739Y27X07X0A6.map")
+
+    matches = find_matching_outputs(parsed_map_files(base / "Maps"), output)
+
+    assert [item["path"] for item in matches] == [generated]
+
+
+def test_find_matching_outputs_uses_build_metadata_when_generated_geocode_shifts(tmp_path):
+    base = tmp_path / "IT00"
+    output = tmp_path / "output"
+    _write(base / "Maps" / "IT000026022039Y27X07X0A5.map")
+    generated = _write(output / "IT000026050739Y27X07X0A6.map")
+    generated.with_name(f"{generated.name}.build.json").write_text(
+        '{"OriginalName":"IT000026022039Y27X07X0A5.map",'
+        '"CountryCode":"IT","ProductCode":"0000",'
+        '"OriginalTileGeocode":"39Y27X07X0A5"}',
+        encoding="utf-8",
+    )
+
+    matches = find_matching_outputs(parsed_map_files(base / "Maps"), output)
+
+    assert [item["path"] for item in matches] == [generated]
 
 
 def test_create_binavi_package_replaces_only_main_map(tmp_path):

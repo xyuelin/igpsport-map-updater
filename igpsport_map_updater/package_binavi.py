@@ -12,13 +12,35 @@ Usage:
 """
 
 import argparse
+import json
+import subprocess
 import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .generate_maps_csv import parse_filename
-from .package_maps import COUNTRY_LABELS, find_matching_outputs, git_commit, map_key, parsed_map_files
+
+COUNTRY_LABELS = {
+    "AT": "Austria",
+    "BE": "Belgium",
+    "BR": "Brazil",
+    "CH": "Switzerland",
+    "CZ": "Czech-Republic",
+    "DE": "Germany",
+    "DK": "Denmark",
+    "ES": "Spain",
+    "FR": "France",
+    "GB": "United-Kingdom",
+    "GR": "Greece",
+    "IT": "Italy",
+    "NL": "Netherlands",
+    "NO": "Norway",
+    "PL": "Poland",
+    "PT": "Portugal",
+    "SE": "Sweden",
+    "US": "United-States",
+}
 
 DEFAULT_OUTPUT_DIR = "output"
 DEFAULT_PACKAGE_DIR = "packages"
@@ -27,6 +49,76 @@ DEFAULT_README = "BINAVI_EXPERIMENTAL_README.txt"
 
 def _as_path(path):
     return path if isinstance(path, Path) else Path(path)
+
+
+def parsed_map_files(directory):
+    result = []
+    for path in sorted(_as_path(directory).glob("*.map")):
+        parsed = parse_filename(path.name)
+        if parsed:
+            parsed["path"] = path
+            result.append(parsed)
+    return result
+
+
+def map_key(parsed):
+    return parsed["country_code"], parsed["product_code"], parsed["geocode"]
+
+
+def _read_build_metadata(map_path):
+    metadata_path = map_path.with_name(f"{map_path.name}.build.json")
+    if not metadata_path.is_file():
+        return None
+
+    try:
+        return json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def _metadata_matches_input(metadata, input_map):
+    if not metadata:
+        return False
+    if metadata.get("OriginalName") == input_map["filename"]:
+        return True
+
+    geocode = metadata.get("OriginalTileGeocode") or metadata.get("TileGeocode")
+    return (
+        metadata.get("CountryCode") == input_map["country_code"]
+        and metadata.get("ProductCode") == input_map["product_code"]
+        and geocode == input_map["geocode"]
+    )
+
+
+def find_matching_outputs(input_maps, output_dir):
+    wanted = {map_key(parsed) for parsed in input_maps}
+    matches = []
+
+    for parsed in parsed_map_files(output_dir):
+        if map_key(parsed) in wanted:
+            matches.append(parsed)
+            continue
+
+        metadata = _read_build_metadata(parsed["path"])
+        if any(_metadata_matches_input(metadata, source) for source in input_maps):
+            matches.append(parsed)
+
+    unique = {parsed["path"]: parsed for parsed in matches}
+    return list(unique.values())
+
+
+def git_commit():
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+    return completed.stdout.strip() or "unknown"
 
 
 def binavi_maps_dir(base_dir):

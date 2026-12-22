@@ -72,19 +72,8 @@ if (-not (Test-Path $OSMOSIS_WRAPPER)) {
     $content | Set-Content $OSMOSIS_WRAPPER
 }
 
-$MAP_TAG_PROFILE = if ($env:MAP_TAG_PROFILE) { $env:MAP_TAG_PROFILE.ToLowerInvariant() } else { "enhanced" }
-if ($MAP_TAG_PROFILE -in @("igs630", "strict", "compat")) {
-    $TAG_CONF_FILE = Join-Path $SCRIPT_DIR "tag-igpsport-igs630.xml"
-    $TAG_TRANSFORM_FILE = Join-Path $SCRIPT_DIR "tag-igpsport-igs630-transform.xml"
-}
-elseif ($MAP_TAG_PROFILE -eq "enhanced") {
-    $TAG_CONF_FILE = Join-Path $SCRIPT_DIR "tag-igpsport.xml"
-    $TAG_TRANSFORM_FILE = Join-Path $SCRIPT_DIR "tag-igpsport-transform.xml"
-}
-else {
-    Write-Error "ERROR: Unsupported MAP_TAG_PROFILE '$MAP_TAG_PROFILE'. Use 'enhanced' or 'igs630'."
-    exit 1
-}
+$TAG_CONF_FILE = Join-Path $SCRIPT_DIR "tag-binavi.xml"
+$TAG_TRANSFORM_FILE = Join-Path $SCRIPT_DIR "tag-binavi-transform.xml"
 $THREADS = if ($env:MAP_WRITER_THREADS) { [int]$env:MAP_WRITER_THREADS } else { $null }
 $MAP_WRITER_TYPE = if ($env:MAP_WRITER_TYPE) { $env:MAP_WRITER_TYPE } else { "auto" }
 $MAP_ALLOW_HD_FALLBACK = if ($env:MAP_ALLOW_HD_FALLBACK) { $env:MAP_ALLOW_HD_FALLBACK } else { "" }
@@ -97,7 +86,6 @@ $env:CLASSPATH = "$MAPSFORGE_WRITER_JAR;$env:CLASSPATH"
 # Create directories
 $DOWNLOAD_DIR = Join-Path $SCRIPT_DIR "download"
 $OUTPUT_DIR = Join-Path $SCRIPT_DIR "output"
-$INPUT_DIR = if ($env:MAP_INPUT_DIR) { $env:MAP_INPUT_DIR } else { "" }
 
 New-Item -ItemType Directory -Force -Path $TMP_DIR | Out-Null
 New-Item -ItemType Directory -Force -Path $DOWNLOAD_DIR | Out-Null
@@ -194,7 +182,7 @@ Write-Host "  Writer Type:  $MAP_WRITER_TYPE"
 Write-Host "  Threads:      $(if ($THREADS) { $THREADS } else { 'auto' })"
 Write-Host "  Java Heap:    $(if ($JAVA_XMS -or $JAVA_XMX) { "-Xms$JAVA_XMS -Xmx$JAVA_XMX" } else { 'auto' })"
 Write-Host "  Java tmpdir:  $TMP_DIR"
-Write-Host "  Tag Profile:  $MAP_TAG_PROFILE"
+Write-Host "  Tag Profile:  BiNavi"
 Write-Host "  HD Fallback:  $(if ($MAP_ALLOW_HD_FALLBACK) { 'enabled' } else { 'disabled by default' })"
 Write-Host "  Resume:       $(if ($RESUME_MODE) { 'skip existing final maps' } else { 'off' })"
 Write-Host ""
@@ -536,7 +524,6 @@ function New-BuildProfile {
         [string]$geocode,
         [string]$sourceMode,
         [string[]]$inputFiles,
-        [string]$tagProfile,
         [string]$tagConfFile,
         [string]$tagTransformFile
     )
@@ -551,8 +538,7 @@ function New-BuildProfile {
         OriginalTileGeocode = $geocode
         SourceMode = $sourceMode
         PbfFiles = (($inputFiles | ForEach-Object { Split-Path $_ -Leaf }) -join ";")
-        MapTagProfile = $tagProfile
-        Igs630HeaderPatch = if ($tagProfile -in @("igs630", "strict", "compat")) { "created_by_from_original" } else { "off" }
+        MapTagProfile = "binavi"
         TagConfFile = (Split-Path $tagConfFile -Leaf)
         TagTransformFile = (Split-Path $tagTransformFile -Leaf)
         MapsforgeWriterVersion = $MAPSFORGE_WRITER_VERSION
@@ -597,33 +583,6 @@ function Write-BuildProfile {
 
     $metadataPath = Get-BuildMetadataPath $mapPath
     $profile | ConvertTo-Json | Set-Content -Path $metadataPath -Encoding UTF8
-}
-
-function Repair-Igs630MapHeader {
-    param(
-        [string]$originalMap,
-        [string]$generatedMap
-    )
-
-    if ($MAP_TAG_PROFILE -notin @("igs630", "strict", "compat")) {
-        return
-    }
-
-    if ([string]::IsNullOrWhiteSpace($originalMap) -or -not (Test-Path $originalMap)) {
-        throw "Original map for iGS630 header patch not found: $originalMap"
-    }
-
-    $patchScript = Join-Path $SCRIPT_DIR "patch_mapsforge_header.py"
-    if (-not (Test-Path $patchScript)) {
-        throw "iGS630 header patch script not found: $patchScript"
-    }
-
-    $pythonExe = if ($env:PYTHON) { $env:PYTHON } else { "python" }
-    Write-Host "Applying iGS630 header compatibility patch..."
-    & $pythonExe $patchScript $originalMap $generatedMap
-    if ($LASTEXITCODE -ne 0) {
-        throw "iGS630 header compatibility patch failed."
-    }
 }
 
 function Get-PhysicalMemoryStatus {
@@ -860,7 +819,6 @@ for ($i = 0; $i -lt $MAP_ENTRIES.Count; $i++) {
         -geocode $TILE_BBOX.Geocode `
         -sourceMode $sourceMode `
         -inputFiles $INPUT_FILES `
-        -tagProfile $MAP_TAG_PROFILE `
         -tagConfFile $TAG_CONF_FILE `
         -tagTransformFile $TAG_TRANSFORM_FILE
     $existingOutput = if ($RESUME_MODE) {
@@ -1031,8 +989,6 @@ for ($i = 0; $i -lt $MAP_ENTRIES.Count; $i++) {
             Remove-Item $new_path -Force
         }
         
-        $originalMapPath = if ([string]::IsNullOrWhiteSpace($INPUT_DIR)) { "" } else { Join-Path $INPUT_DIR $ORIGINAL_NAME }
-        Repair-Igs630MapHeader -originalMap $originalMapPath -generatedMap $OUTPUT_FILE
         Move-Item $OUTPUT_FILE $new_path
         Write-BuildProfile -mapPath $new_path -profile $buildProfile
         

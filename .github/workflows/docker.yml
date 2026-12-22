@@ -17,14 +17,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build image
-        run: docker build --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t igpsport-map-updater .
+        run: docker build --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -t binavi-map-compiler .
 
       - name: Verify image tools
-        run: docker run --rm igpsport-map-updater bash -lc 'java -version && uv --version && osmium --version && cat /work/.tool-versions'
+        run: docker run --rm binavi-map-compiler bash -lc 'java -version && uv --version && cat /work/.tool-versions'
 
-      - name: Run pytest in image
-        run: docker run --rm igpsport-map-updater uv run pytest -q
-
-      - name: Dry run workflow
+      - name: Test BiNavi compiler in image
         run: |
-          docker run --rm igpsport-map-updater bash -lc 'set -eux; java -version; uv --version; osmium --version; uv run pytest -q; mkdir -p /tmp/igpsport-dryrun/input; touch /tmp/igpsport-dryrun/input/BR01002303102B83FO00N00E.map; uv run python generate_maps_csv.py /tmp/igpsport-dryrun/input -o /tmp/igpsport-dryrun/maps.csv; test -s /tmp/igpsport-dryrun/maps.csv'
+          docker run --rm binavi-map-compiler bash -lc 'set -eux; uv run pytest -q; mkdir -p /tmp/binavi/Maps /tmp/binavi/Router; touch /tmp/binavi/Maps/IT000026022039Y27X07X0A5.map /tmp/binavi/Router/IT0000N.rtd; uv run python build_binavi_package.py /tmp/binavi --dry-run'

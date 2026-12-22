@@ -2,7 +2,7 @@
 <translations>
     <translation>
         <name>highway motorway -&gt; trunk</name>
-        <description>Map unsupported highway=motorway to highway=trunk (device-supported).</description>
+        <description>Map highway=motorway to the included highway=trunk class.</description>
         <match type="way">
             <tag k="highway" v="motorway"/>
         </match>

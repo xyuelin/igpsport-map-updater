@@ -1,4 +1,4 @@
-# Runtime-fetch Osmosis 0.49.2 and Mapsforge writer 0.27.0 via existing script.sh.
+# Runtime-fetch Osmosis 0.49.2 and Mapsforge writer 0.27.0 via script.sh.
 FROM ghcr.io/astral-sh/uv:0.11.2 AS uv
 
 FROM debian:trixie-slim

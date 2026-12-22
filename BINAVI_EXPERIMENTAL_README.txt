@@ -1,4 +1,4 @@
-Experimental BiNavi-Compatible Maps
+BiNavi Experimental Map Package
 
 These files are an experimental community-generated BiNavi map package.
 They are not produced, reviewed, endorsed, or supported by iGPSPORT.

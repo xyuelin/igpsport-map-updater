@@ -1,1 +1,1 @@
-"""Utilities for building and packaging iGPSPORT map files."""
+"""Utilities for compiling and packaging BiNavi maps."""

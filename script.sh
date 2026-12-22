@@ -55,22 +55,8 @@ if [ ! -f "$OSMOSIS_WRAPPER" ]; then
     chmod +x "$OSMOSIS_WRAPPER"
 fi
 
-MAP_TAG_PROFILE="${MAP_TAG_PROFILE:-enhanced}"
-MAP_TAG_PROFILE="$(echo "$MAP_TAG_PROFILE" | tr '[:upper:]' '[:lower:]')"
-case "$MAP_TAG_PROFILE" in
-    igs630|strict|compat)
-        TAG_CONF_FILE="$SCRIPT_DIR/tag-igpsport-igs630.xml"
-        TAG_TRANSFORM_FILE="$SCRIPT_DIR/tag-igpsport-igs630-transform.xml"
-        ;;
-    enhanced)
-        TAG_CONF_FILE="$SCRIPT_DIR/tag-igpsport.xml"
-        TAG_TRANSFORM_FILE="$SCRIPT_DIR/tag-igpsport-transform.xml"
-        ;;
-    *)
-        echo "ERROR: Unsupported MAP_TAG_PROFILE '$MAP_TAG_PROFILE'. Use 'enhanced' or 'igs630'." >&2
-        exit 1
-        ;;
-esac
+TAG_CONF_FILE="$SCRIPT_DIR/tag-binavi.xml"
+TAG_TRANSFORM_FILE="$SCRIPT_DIR/tag-binavi-transform.xml"
 THREADS="${MAP_WRITER_THREADS:-}"
 MAP_WRITER_TYPE="${MAP_WRITER_TYPE:-auto}"
 MAP_ALLOW_HD_FALLBACK="${MAP_ALLOW_HD_FALLBACK:-}"
@@ -98,7 +84,6 @@ export CLASSPATH="$OSMOSIS_DIR/lib/mapsforge-map-writer-${MAPSFORGE_WRITER_VERSI
 # Create directories
 DOWNLOAD_DIR="$SCRIPT_DIR/download"
 OUTPUT_DIR="$SCRIPT_DIR/output"
-INPUT_DIR="${MAP_INPUT_DIR:-}"
 
 mkdir -p "$TMP_DIR"
 mkdir -p "$DOWNLOAD_DIR"
@@ -199,7 +184,7 @@ else
     echo "  Java Heap:    auto"
 fi
 echo "  Java tmpdir:  $TMP_DIR"
-echo "  Tag Profile:  $MAP_TAG_PROFILE"
+echo "  Tag Profile:  BiNavi"
 echo "  HD Fallback:  $(if [ -n "$MAP_ALLOW_HD_FALLBACK" ]; then echo "enabled"; else echo "disabled by default"; fi)"
 echo "  Resume:       $(if [ -n "$RESUME_MODE" ]; then echo "skip existing final maps"; else echo "off"; fi)"
 echo ""
@@ -444,11 +429,10 @@ build_profile_matches() {
     metadata_value_matches "$metadata_path" "TileGeocode" "$TILE_GEOCODE" &&
     metadata_value_matches "$metadata_path" "SourceMode" "$source_mode" &&
     metadata_value_matches "$metadata_path" "PbfFiles" "$build_pbf_files" &&
-    metadata_value_matches "$metadata_path" "MapTagProfile" "$MAP_TAG_PROFILE" &&
+    metadata_value_matches "$metadata_path" "MapTagProfile" "binavi" &&
     metadata_value_matches "$metadata_path" "PreclipMode" "$MAP_PRECLIP_MODE" &&
     metadata_value_matches "$metadata_path" "PreclipStatus" "$preclip_status" &&
     metadata_value_matches "$metadata_path" "PreclipStrategy" "$MAP_PRECLIP_STRATEGY" &&
-    metadata_value_matches "$metadata_path" "Igs630HeaderPatch" "$igs630_header_patch" &&
     metadata_value_matches "$metadata_path" "TagConfFile" "$(basename "$TAG_CONF_FILE")" &&
     metadata_value_matches "$metadata_path" "TagTransformFile" "$(basename "$TAG_TRANSFORM_FILE")" &&
     metadata_value_matches "$metadata_path" "MapsforgeWriterVersion" "$MAPSFORGE_WRITER_VERSION" &&
@@ -472,42 +456,16 @@ write_build_profile() {
   "GeneratedDataGeocode": "$generated_data_geocode",
   "SourceMode": "$source_mode",
   "PbfFiles": "$build_pbf_files",
-  "MapTagProfile": "$MAP_TAG_PROFILE",
+  "MapTagProfile": "binavi",
   "PreclipMode": "$MAP_PRECLIP_MODE",
   "PreclipStatus": "$preclip_status",
   "PreclipStrategy": "$MAP_PRECLIP_STRATEGY",
-  "Igs630HeaderPatch": "$igs630_header_patch",
   "TagConfFile": "$(basename "$TAG_CONF_FILE")",
   "TagTransformFile": "$(basename "$TAG_TRANSFORM_FILE")",
   "MapsforgeWriterVersion": "$MAPSFORGE_WRITER_VERSION",
   "ZoomIntervalConf": "13,13,13,14,14,14"
 }
 EOF
-}
-
-repair_igs630_map_header() {
-    local original_map="$1"
-    local generated_map="$2"
-
-    case "$MAP_TAG_PROFILE" in
-        igs630|strict|compat) ;;
-        *) return 0 ;;
-    esac
-
-    if [ -z "$original_map" ] || [ ! -f "$original_map" ]; then
-        echo "ERROR: Original map for iGS630 header patch not found: $original_map" >&2
-        return 1
-    fi
-
-    local patch_script="$SCRIPT_DIR/patch_mapsforge_header.py"
-    if [ ! -f "$patch_script" ]; then
-        echo "ERROR: iGS630 header patch script not found: $patch_script" >&2
-        return 1
-    fi
-
-    local python_exe="${PYTHON:-python3}"
-    echo "Applying iGS630 header compatibility patch..."
-    "$python_exe" "$patch_script" "$original_map" "$generated_map"
 }
 
 convert_to_base36() {
@@ -915,11 +873,6 @@ for i in "${!PBF_FILES[@]}"; do
         source_mode="multi-region blend (${#INPUT_FILES[@]} sources)"
     fi
     build_pbf_files=$(join_input_basenames "${INPUT_FILES[@]}")
-    case "$MAP_TAG_PROFILE" in
-        igs630|strict|compat) igs630_header_patch="created_by_from_original" ;;
-        *) igs630_header_patch="off" ;;
-    esac
-
     # Extract date from PBF file before processing
     echo "Extracting date from PBF file..."
     date_string=$(extract_combined_pbf_date "${INPUT_FILES[@]}")
@@ -1104,12 +1057,6 @@ for i in "${!PBF_FILES[@]}"; do
             rm -f "$new_path"
         fi
         
-        original_map_path="$INPUT_DIR/$ORIGINAL_NAME"
-        if ! repair_igs630_map_header "$original_map_path" "$OUTPUT_FILE"; then
-            echo "WARNING: Error processing file: iGS630 header compatibility patch failed"
-            failure_count=$((failure_count + 1))
-            continue
-        fi
         mv "$OUTPUT_FILE" "$new_path"
         write_build_profile "$new_path"
         

@@ -16,23 +16,16 @@ def _tag_values(path, key):
     }
 
 
-def test_igs630_profile_excludes_waterways_and_keeps_official_path_tags():
-    values = _tag_values(Path("tag-igpsport-igs630.xml"), "highway")
-    waterways = _tag_values(Path("tag-igpsport-igs630.xml"), "waterway")
+def test_binavi_profile_includes_navigation_roads_and_waterways():
+    values = _tag_values(Path("tag-binavi.xml"), "highway")
+    waterways = _tag_values(Path("tag-binavi.xml"), "waterway")
 
-    assert "footway" in values
-    assert "path" in values
-    assert waterways == set()
-
-
-def test_enhanced_profile_includes_waterways():
-    waterways = _tag_values(Path("tag-igpsport.xml"), "waterway")
-
+    assert {"primary", "residential", "cycleway"} <= values
     assert {"canal", "dam", "drain", "river", "stream"} <= waterways
 
 
-def test_igs630_transform_preserves_footway_and_path():
-    text = Path("tag-igpsport-igs630-transform.xml").read_text(encoding="utf-8")
+def test_binavi_transform_maps_unhandled_roads_into_included_classes():
+    text = Path("tag-binavi-transform.xml").read_text(encoding="utf-8")
 
-    assert 'v="footway"' not in text
-    assert 'v="path"' not in text
+    assert "motorway -&gt; trunk" in text
+    assert "footway -&gt; cycleway" in text

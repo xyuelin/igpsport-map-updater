@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from build_mapsforge_parallel import install_overlay
 from igpsport_map_updater.build_binavi_package import run_command, workflow_commands
 
 
@@ -70,3 +71,18 @@ def test_run_command_passes_current_environment_and_python(monkeypatch):
     assert captured["env"]["MAP_WRITER_THREADS"] == "2"
     assert captured["env"]["PYTHON"] == sys.executable
     assert captured["env"]["PATH"] == os.environ["PATH"]
+
+
+def test_install_overlay_copies_from_temp_and_replaces_existing_target(tmp_path):
+    source = tmp_path / "build" / "classes"
+    target = tmp_path / "osmosis" / "lib" / "mapsforge-parallel-classes"
+    source.mkdir(parents=True)
+    target.mkdir(parents=True)
+    (source / "MapFileWriter.class").write_bytes(b"patched")
+    (target / "old.class").write_bytes(b"old")
+
+    install_overlay(source, target)
+
+    assert (source / "MapFileWriter.class").read_bytes() == b"patched"
+    assert (target / "MapFileWriter.class").read_bytes() == b"patched"
+    assert not (target / "old.class").exists()

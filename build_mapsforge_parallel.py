@@ -28,6 +28,23 @@ def run(command: list[str], *, cwd: Path | None = None) -> None:
     subprocess.run(command, cwd=cwd, check=True)
 
 
+def install_overlay(source_dir: Path, target_dir: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix=f".{OVERLAY_NAME}-", dir=target_dir.parent) as staging:
+        staging_dir = Path(staging)
+        staged_overlay = staging_dir / "new"
+        backup_overlay = staging_dir / "previous"
+        shutil.copytree(source_dir, staged_overlay)
+
+        if target_dir.exists():
+            target_dir.replace(backup_overlay)
+        try:
+            staged_overlay.replace(target_dir)
+        except OSError:
+            if backup_overlay.exists() and not target_dir.exists():
+                backup_overlay.replace(target_dir)
+            raise
+
+
 def build(osmosis_dir: Path, source_cache: Path) -> Path:
     lib_dir = osmosis_dir / "lib"
     writer_jar = lib_dir / f"mapsforge-map-writer-{MAPSFORGE_VERSION}-jar-with-dependencies.jar"
@@ -121,14 +138,7 @@ def build(osmosis_dir: Path, source_cache: Path) -> Path:
         )
         (output_dir / ".build-info").write_text(expected_stamp, encoding="utf-8")
 
-        old_dir = lib_dir / f"{OVERLAY_NAME}.old"
-        if old_dir.exists():
-            shutil.rmtree(old_dir)
-        if target_dir.exists():
-            target_dir.replace(old_dir)
-        output_dir.replace(target_dir)
-        if old_dir.exists():
-            shutil.rmtree(old_dir)
+        install_overlay(output_dir, target_dir)
 
     print(f"Built patched Mapsforge writer classes: {target_dir}")
     return target_dir

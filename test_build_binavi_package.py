@@ -1,9 +1,12 @@
 """Tests for build_binavi_package.py."""
 
 from argparse import Namespace
+import os
 from pathlib import Path
+import subprocess
+import sys
 
-from igpsport_map_updater.build_binavi_package import workflow_commands
+from igpsport_map_updater.build_binavi_package import run_command, workflow_commands
 
 
 def _write(path):
@@ -48,3 +51,22 @@ def test_workflow_commands_allow_name_override(tmp_path):
     assert "--output-dir" in commands[1]
     assert "custom-output" in commands[1]
     assert commands[1][-2:] == ["--name", "BiNavi-Italy.zip"]
+
+
+def test_run_command_passes_current_environment_and_python(monkeypatch):
+    captured = {}
+
+    def fake_run(command, check, env):
+        captured["command"] = command
+        captured["check"] = check
+        captured["env"] = env
+
+    monkeypatch.setenv("MAP_WRITER_THREADS", "2")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    run_command(["bash", "run.sh"])
+
+    assert captured["check"] is True
+    assert captured["env"]["MAP_WRITER_THREADS"] == "2"
+    assert captured["env"]["PYTHON"] == sys.executable
+    assert captured["env"]["PATH"] == os.environ["PATH"]

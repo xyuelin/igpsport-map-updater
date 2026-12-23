@@ -12,7 +12,6 @@ Usage:
 """
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -36,19 +35,7 @@ def run_command(command, dry_run=False):
 def workflow_commands(args):
     maps_dir = binavi_maps_dir(args.base_dir)
 
-    if os.name == "nt":
-        generate_command = [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            "run.ps1",
-            str(maps_dir),
-            "-Resume",
-        ]
-    else:
-        generate_command = ["bash", "run.sh", str(maps_dir), "--resume"]
+    generate_command = ["bash", "run.sh", str(maps_dir), "--resume"]
 
     package_command = [
         sys.executable,

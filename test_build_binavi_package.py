@@ -11,8 +11,7 @@ def _write(path):
     path.write_bytes(b"data")
 
 
-def test_workflow_commands_use_binavi_maps_dir_and_packager(tmp_path, monkeypatch):
-    monkeypatch.setattr("os.name", "nt")
+def test_workflow_commands_use_linux_entry_point_and_packager(tmp_path):
     base = tmp_path / "IT00"
     _write(base / "Maps" / "IT000026022039Y27X07X0A5.map")
     _write(base / "Router" / "IT0000N.rtd")
@@ -26,8 +25,7 @@ def test_workflow_commands_use_binavi_maps_dir_and_packager(tmp_path, monkeypatc
 
     commands = workflow_commands(args)
 
-    assert commands[0][-2] == str(base / "Maps")
-    assert commands[0][-1] == "-Resume"
+    assert commands[0] == ["bash", "run.sh", str(base / "Maps"), "--resume"]
     assert commands[1][1] == "package_binavi.py"
     assert commands[1][2] == str(base)
     assert commands[1][-2:] == ["--label", "Italy"]

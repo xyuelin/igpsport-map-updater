@@ -32,10 +32,11 @@ uv sync
 uv run python build_binavi_package.py path/to/extracted-binavi-package
 ```
 
-The compiler generates the main map and writes a ZIP to `packages/`. Use
-`--dry-run` to print the map-generation and packaging commands without
-executing them. Optional `--label`, `--name`, `--package-dir`, and
-`--output-dir` arguments customize the package.
+The command generates the replacement main `.map` in `output/`; it does not
+create a ZIP. Use `--dry-run` to print the map-generation command without
+executing it. To package the generated map with the original BiNavi files,
+run `uv run python package_binavi.py path/to/extracted-binavi-package`
+separately.
 
 Mapsforge's original `threads` option only parallelizes part of way geometry
 preprocessing. This build also processes map tiles concurrently and writes

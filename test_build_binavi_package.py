@@ -15,43 +15,17 @@ def _write(path):
     path.write_bytes(b"data")
 
 
-def test_workflow_commands_use_linux_entry_point_and_packager(tmp_path):
+def test_workflow_commands_only_generate_the_replacement_map(tmp_path):
     base = tmp_path / "IT00"
     _write(base / "Maps" / "IT000026022039Y27X07X0A5.map")
     _write(base / "Router" / "IT0000N.rtd")
     args = Namespace(
         base_dir=base,
-        package_dir="packages",
-        output_dir="output",
-        name=None,
-        label=None,
     )
 
     commands = workflow_commands(args)
 
-    assert commands[0] == ["bash", "run.sh", str(base / "Maps"), "--resume"]
-    assert commands[1][1] == "package_binavi.py"
-    assert commands[1][2] == str(base)
-    assert commands[1][-2:] == ["--label", "Italy"]
-
-
-def test_workflow_commands_allow_name_override(tmp_path):
-    base = tmp_path / "IT00"
-    _write(base / "Maps" / "IT000026022039Y27X07X0A5.map")
-    _write(base / "Router" / "IT0000N.rtd")
-    args = Namespace(
-        base_dir=base,
-        package_dir="dist",
-        output_dir="custom-output",
-        name="BiNavi-Italy.zip",
-        label=None,
-    )
-
-    commands = workflow_commands(args)
-
-    assert "--output-dir" in commands[1]
-    assert "custom-output" in commands[1]
-    assert commands[1][-2:] == ["--name", "BiNavi-Italy.zip"]
+    assert commands == [["bash", "run.sh", str(base / "Maps"), "--resume"]]
 
 
 def test_run_command_passes_current_environment_and_python(monkeypatch):

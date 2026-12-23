@@ -1,0 +1,220 @@
+diff --git a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/HDTileBasedDataProcessor.java b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/HDTileBasedDataProcessor.java
+index 4c61141..3d6b46f 100644
+--- a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/HDTileBasedDataProcessor.java
++++ b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/HDTileBasedDataProcessor.java
+@@ -240 +240 @@ public final class HDTileBasedDataProcessor extends BaseTileBasedDataProcessor {
+-    public TDNode getNode(long id) {
++    public synchronized TDNode getNode(long id) {
+@@ -254 +254 @@ public final class HDTileBasedDataProcessor extends BaseTileBasedDataProcessor {
+-    public TileData getTile(int baseZoomIndex, int tileCoordinateX, int tileCoordinateY) {
++    public synchronized TileData getTile(int baseZoomIndex, int tileCoordinateX, int tileCoordinateY) {
+@@ -264 +264 @@ public final class HDTileBasedDataProcessor extends BaseTileBasedDataProcessor {
+-    public TDWay getWay(long id) {
++    public synchronized TDWay getWay(long id) {
+@@ -278 +278 @@ public final class HDTileBasedDataProcessor extends BaseTileBasedDataProcessor {
+-    protected HDTileData getTileImpl(int zoom, int tileX, int tileY) {
++    protected synchronized HDTileData getTileImpl(int zoom, int tileX, int tileY) {
+diff --git a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/MapFileWriter.java b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/MapFileWriter.java
+index eda816d..3dcfcf4 100644
+--- a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/MapFileWriter.java
++++ b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/MapFileWriter.java
+@@ -59,0 +60 @@ import java.util.ArrayList;
++import java.util.Arrays;
+@@ -268,0 +270,46 @@ public final class MapFileWriter {
++    private static class TileWriteResult {
++        final TileCoordinate tileCoordinate;
++        final byte[] data;
++
++        TileWriteResult(TileCoordinate tileCoordinate, byte[] data) {
++            this.tileCoordinate = tileCoordinate;
++            this.data = data;
++        }
++    }
++
++    private static class TileBuffers {
++        final ByteBuffer tile = ByteBuffer.allocate(TILE_BUFFER_SIZE);
++        final ByteBuffer poiData = ByteBuffer.allocate(POI_DATA_BUFFER_SIZE);
++        final ByteBuffer wayData = ByteBuffer.allocate(WAY_DATA_BUFFER_SIZE);
++        final ByteBuffer way = ByteBuffer.allocate(WAY_BUFFER_SIZE);
++    }
++
++    private static final ThreadLocal<TileBuffers> TILE_BUFFERS = ThreadLocal.withInitial(TileBuffers::new);
++
++    private static class TileWriteCallable implements Callable<TileWriteResult> {
++        private final MapWriterConfiguration configuration;
++        private final TileCoordinate tileCoordinate;
++        private final TileBasedDataProcessor dataProcessor;
++        private final LoadingCache<TDWay, Geometry> jtsGeometryCache;
++        private final int zoomIntervalIndex;
++
++        TileWriteCallable(MapWriterConfiguration configuration, TileCoordinate tileCoordinate,
++                          TileBasedDataProcessor dataProcessor, LoadingCache<TDWay, Geometry> jtsGeometryCache,
++                          int zoomIntervalIndex) {
++            this.configuration = configuration;
++            this.tileCoordinate = tileCoordinate;
++            this.dataProcessor = dataProcessor;
++            this.jtsGeometryCache = jtsGeometryCache;
++            this.zoomIntervalIndex = zoomIntervalIndex;
++        }
++
++        @Override
++        public TileWriteResult call() {
++            TileBuffers buffers = TILE_BUFFERS.get();
++            processTile(this.configuration, this.tileCoordinate, this.dataProcessor, this.jtsGeometryCache,
++                    this.zoomIntervalIndex, buffers.tile, buffers.poiData, buffers.wayData, buffers.way);
++            return new TileWriteResult(this.tileCoordinate,
++                    Arrays.copyOf(buffers.tile.array(), buffers.tile.position()));
++        }
++    }
++
+@@ -888 +934,0 @@ public final class MapFileWriter {
+-                    List<WayPreprocessingCallable> callables = new ArrayList<>();
+@@ -890,3 +936,2 @@ public final class MapFileWriter {
+-                        if (!way.isInvalid()) {
+-                            callables.add(new WayPreprocessingCallable(way, tileCoordinate, tileAsGeometry,
+-                                    maxZoomCurrentInterval, jtsGeometryCache, configuration));
++                        if (way.isInvalid()) {
++                            continue;
+@@ -894,24 +939,4 @@ public final class MapFileWriter {
+-                    }
+-                    try {
+-                        List<Future<WayPreprocessingResult>> futures = EXECUTOR_SERVICE.invokeAll(callables);
+-                        for (Future<WayPreprocessingResult> wprFuture : futures) {
+-                            WayPreprocessingResult wpr;
+-                            try {
+-                                wpr = wprFuture.get();
+-                            } catch (ExecutionException e) {
+-                                LOGGER.log(Level.WARNING, "error in parallel preprocessing of ways", e);
+-                                continue;
+-                            }
+-                            if (wpr != null) {
+-                                wayBuffer.clear();
+-                                // increment count of ways on this zoom level
+-                                entitiesPerZoomLevel[indexEntitiesPerZoomLevelTable][1]++;
+-                                if (configuration.isDebugStrings()) {
+-                                    writeWaySignature(wpr.getWay(), wayDataBuffer);
+-                                }
+-                                processWay(wpr, wpr.getWay(), currentTileLat, currentTileLon, wayBuffer);
+-                                // write size of way to way data buffer
+-                                wayDataBuffer.put(Serializer.getVariableByteUnsigned(wayBuffer.position()));
+-                                // write way data to way data buffer
+-                                wayDataBuffer.put(wayBuffer.array(), 0, wayBuffer.position());
+-                            }
++                        WayPreprocessingResult wpr = new WayPreprocessingCallable(way, tileCoordinate,
++                                tileAsGeometry, maxZoomCurrentInterval, jtsGeometryCache, configuration).call();
++                        if (wpr == null) {
++                            continue;
+@@ -919,3 +944,8 @@ public final class MapFileWriter {
+-                    } catch (InterruptedException e) {
+-                        LOGGER.log(Level.WARNING, "error in parallel preprocessing of ways", e);
+-                        throw new RuntimeException(e);
++                        wayBuffer.clear();
++                        entitiesPerZoomLevel[indexEntitiesPerZoomLevelTable][1]++;
++                        if (configuration.isDebugStrings()) {
++                            writeWaySignature(wpr.getWay(), wayDataBuffer);
++                        }
++                        processWay(wpr, wpr.getWay(), currentTileLat, currentTileLon, wayBuffer);
++                        wayDataBuffer.put(Serializer.getVariableByteUnsigned(wayBuffer.position()));
++                        wayDataBuffer.put(wayBuffer.array(), 0, wayBuffer.position());
+@@ -943,0 +974,39 @@ public final class MapFileWriter {
++    private static long writeTileBatch(List<Future<TileWriteResult>> futures, ByteBuffer indexBuffer,
++                                       long currentSubfileOffset, ByteBuffer multipleTilesBuffer,
++                                       RandomAccessFile randomAccessFile) throws IOException {
++        for (Future<TileWriteResult> future : futures) {
++            TileWriteResult result;
++            try {
++                result = future.get();
++            } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
++                throw new IOException("interrupted while writing map tiles", e);
++            } catch (ExecutionException e) {
++                throw new IOException("failed to compile map tile", e.getCause());
++            }
++            processIndexEntry(result.tileCoordinate, indexBuffer, currentSubfileOffset);
++            currentSubfileOffset += result.data.length;
++            writeTile(multipleTilesBuffer, ByteBuffer.wrap(result.data), randomAccessFile);
++        }
++        futures.clear();
++        return currentSubfileOffset;
++    }
++
++    private static int logSubfileProgress(int processedTiles, int amountTiles, int loggedProgressStep,
++                                          int zoomIntervalIndex, TileBasedDataProcessor dataStore) {
++        int progressPercent = (int) Math.floor(processedTiles * 100.0 / amountTiles);
++        if (progressPercent >= (loggedProgressStep + 1) * PROGRESS_PERCENT_STEP
++                || processedTiles == amountTiles) {
++            if (processedTiles == amountTiles) {
++                LOGGER.info("written 100% of sub file for zoom interval " + (zoomIntervalIndex + 1) + " ("
++                        + dataStore.getZoomIntervalConfiguration().toString(zoomIntervalIndex) + ")");
++            } else {
++                LOGGER.info("written " + progressPercent + "% of sub file for zoom interval "
++                        + (zoomIntervalIndex + 1) + " ("
++                        + dataStore.getZoomIntervalConfiguration().toString(zoomIntervalIndex) + ")");
++            }
++            return (int) (progressPercent / PROGRESS_PERCENT_STEP);
++        }
++        return loggedProgressStep;
++    }
++
+@@ -956,6 +1024,0 @@ public final class MapFileWriter {
+-        // used to monitor progress
+-        double amountOfTilesInPercentStep = amountTiles;
+-        if (amountTiles > PROGRESS_PERCENT_STEP) {
+-            amountOfTilesInPercentStep = Math.ceil(amountTiles / PROGRESS_PERCENT_STEP);
+-        }
+-
+@@ -962,0 +1026 @@ public final class MapFileWriter {
++        int loggedProgressStep = 0;
+@@ -971,5 +1034,0 @@ public final class MapFileWriter {
+-        final ByteBuffer tileBuffer = ByteBuffer.allocate(TILE_BUFFER_SIZE);
+-        final ByteBuffer wayDataBuffer = ByteBuffer.allocate(WAY_DATA_BUFFER_SIZE);
+-        final ByteBuffer wayBuffer = ByteBuffer.allocate(WAY_BUFFER_SIZE);
+-        final ByteBuffer poiDataBuffer = ByteBuffer.allocate(POI_DATA_BUFFER_SIZE);
+-
+@@ -976,0 +1036 @@ public final class MapFileWriter {
++        final List<Future<TileWriteResult>> tileBatch = new ArrayList<>(configuration.getThreads());
+@@ -990,14 +1050,8 @@ public final class MapFileWriter {
+-                processIndexEntry(tileCoordinate, indexBuffer, currentSubfileOffset);
+-                processTile(configuration, tileCoordinate, dataStore, jtsGeometryCache, zoomIntervalIndex, tileBuffer,
+-                        poiDataBuffer, wayDataBuffer, wayBuffer);
+-                currentSubfileOffset += tileBuffer.position();
+-
+-                writeTile(multipleTilesBuffer, tileBuffer, randomAccessFile);
+-
+-                if (++processedTiles % amountOfTilesInPercentStep == 0) {
+-                    if (processedTiles == amountTiles) {
+-                        LOGGER.info("written 100% of sub file for zoom interval " + (zoomIntervalIndex + 1) + " (" + dataStore.getZoomIntervalConfiguration().toString(zoomIntervalIndex) + ")");
+-                    } else {
+-                        LOGGER.info("written " + Math.round(processedTiles / amountOfTilesInPercentStep / PROGRESS_PERCENT_STEP * 100)
+-                                + "% of sub file for zoom interval " + (zoomIntervalIndex + 1) + " (" + dataStore.getZoomIntervalConfiguration().toString(zoomIntervalIndex) + ")");
+-                    }
++                tileBatch.add(EXECUTOR_SERVICE.submit(new TileWriteCallable(configuration, tileCoordinate, dataStore,
++                        jtsGeometryCache, zoomIntervalIndex)));
++                if (tileBatch.size() == configuration.getThreads()) {
++                    processedTiles += tileBatch.size();
++                    currentSubfileOffset = writeTileBatch(tileBatch, indexBuffer, currentSubfileOffset,
++                            multipleTilesBuffer, randomAccessFile);
++                    loggedProgressStep = logSubfileProgress(processedTiles, amountTiles, loggedProgressStep,
++                            zoomIntervalIndex, dataStore);
+@@ -1009,0 +1064,7 @@ public final class MapFileWriter {
++        if (!tileBatch.isEmpty()) {
++            processedTiles += tileBatch.size();
++            currentSubfileOffset = writeTileBatch(tileBatch, indexBuffer, currentSubfileOffset,
++                    multipleTilesBuffer, randomAccessFile);
++            logSubfileProgress(processedTiles, amountTiles, loggedProgressStep, zoomIntervalIndex, dataStore);
++        }
++
+diff --git a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/RAMTileBasedDataProcessor.java b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/RAMTileBasedDataProcessor.java
+index aecbc47..7047c7d 100644
+--- a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/RAMTileBasedDataProcessor.java
++++ b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/RAMTileBasedDataProcessor.java
+@@ -192 +192 @@ public final class RAMTileBasedDataProcessor extends BaseTileBasedDataProcessor
+-    protected RAMTileData getTileImpl(int zoom, int tileX, int tileY) {
++    protected synchronized RAMTileData getTileImpl(int zoom, int tileX, int tileY) {
+diff --git a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/model/TDWay.java b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/model/TDWay.java
+index ddc0d1e..783326d 100644
+--- a/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/model/TDWay.java
++++ b/mapsforge-map-writer/src/main/java/org/mapsforge/map/writer/model/TDWay.java
+@@ -108 +108 @@ public class TDWay {
+-    private boolean invalid;
++    private volatile boolean invalid;

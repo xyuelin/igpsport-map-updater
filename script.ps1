@@ -61,16 +61,21 @@ if (-not (Test-Path $MAPSFORGE_WRITER_JAR)) {
     Write-Host ""
 }
 
+# Build the tile-parallel writer overlay against the installed Osmosis dependencies.
+$PYTHON = if ([string]::IsNullOrWhiteSpace($env:PYTHON)) { "python" } else { $env:PYTHON }
+& $PYTHON (Join-Path $SCRIPT_DIR "build_mapsforge_parallel.py") --osmosis-dir $OSMOSIS_DIR
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not build the patched Mapsforge writer."
+}
+
 # Create wrapper script that includes Mapsforge in classpath
 $OSMOSIS_WRAPPER = Join-Path $OSMOSIS_DIR "bin\osmosis-with-mapsforge.bat"
 $OSMOSIS_SCRIPT = Join-Path $OSMOSIS_DIR "bin\osmosis.bat"
 
-if (-not (Test-Path $OSMOSIS_WRAPPER)) {
-    $MAPSFORGE_JAR_NAME = "mapsforge-map-writer-$MAPSFORGE_WRITER_VERSION-jar-with-dependencies.jar"
-    $content = Get-Content $OSMOSIS_SCRIPT -Raw
-    $content = $content -replace '(set CLASSPATH=%APP_HOME%)', "`$1\lib\$MAPSFORGE_JAR_NAME;%APP_HOME%"
-    $content | Set-Content $OSMOSIS_WRAPPER
-}
+$MAPSFORGE_JAR_NAME = "mapsforge-map-writer-$MAPSFORGE_WRITER_VERSION-jar-with-dependencies.jar"
+$content = Get-Content $OSMOSIS_SCRIPT -Raw
+$content = $content -replace '(?m)^set CLASSPATH=', "set CLASSPATH=%APP_HOME%\lib\mapsforge-parallel-classes;%APP_HOME%\lib\$MAPSFORGE_JAR_NAME;"
+$content | Set-Content $OSMOSIS_WRAPPER
 
 $TAG_CONF_FILE = Join-Path $SCRIPT_DIR "tag-binavi.xml"
 $TAG_TRANSFORM_FILE = Join-Path $SCRIPT_DIR "tag-binavi-transform.xml"
@@ -81,7 +86,8 @@ $RESUME_MODE = if ($env:MAP_RESUME) { $env:MAP_RESUME } else { "" }
 $TMP_DIR = if ($env:JAVA_TMP_DIR) { $env:JAVA_TMP_DIR } else { (Join-Path $SCRIPT_DIR "tmp") }
 $JAVA_XMS = if ($env:JAVA_XMS) { $env:JAVA_XMS } else { $null }
 $JAVA_XMX = if ($env:JAVA_XMX) { $env:JAVA_XMX } else { $null }
-$env:CLASSPATH = "$MAPSFORGE_WRITER_JAR;$env:CLASSPATH"
+$MAPSFORGE_PARALLEL_CLASSES = Join-Path $OSMOSIS_DIR "lib\mapsforge-parallel-classes"
+$env:CLASSPATH = "$MAPSFORGE_PARALLEL_CLASSES;$MAPSFORGE_WRITER_JAR;$env:CLASSPATH"
 
 # Create directories
 $DOWNLOAD_DIR = Join-Path $SCRIPT_DIR "download"

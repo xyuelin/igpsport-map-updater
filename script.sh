@@ -42,18 +42,17 @@ if [ ! -f "$MAPSFORGE_WRITER_JAR" ]; then
     echo ""
 fi
 
+# Build the tile-parallel writer overlay against the installed Osmosis dependencies.
+python3 "$SCRIPT_DIR/build_mapsforge_parallel.py" --osmosis-dir "$OSMOSIS_DIR"
+
 # Create wrapper script that includes Mapsforge in classpath
 OSMOSIS_WRAPPER="$OSMOSIS_DIR/bin/osmosis-with-mapsforge"
-if [ ! -f "$OSMOSIS_WRAPPER" ]; then
-    # Modify the osmosis script to include Mapsforge in CLASSPATH
-    MAPSFORGE_JAR_NAME="mapsforge-map-writer-${MAPSFORGE_WRITER_VERSION}-jar-with-dependencies.jar"
-    cp "$OSMOSIS_DIR/bin/osmosis" "$OSMOSIS_WRAPPER"
-    
-    # Add Mapsforge JAR to the CLASSPATH line in the wrapper
-    sed -i "s|^CLASSPATH=\$APP_HOME|CLASSPATH=\$APP_HOME/lib/$MAPSFORGE_JAR_NAME:\$APP_HOME|" "$OSMOSIS_WRAPPER"
-    
-    chmod +x "$OSMOSIS_WRAPPER"
-fi
+MAPSFORGE_JAR_NAME="mapsforge-map-writer-${MAPSFORGE_WRITER_VERSION}-jar-with-dependencies.jar"
+cp "$OSMOSIS_DIR/bin/osmosis" "$OSMOSIS_WRAPPER"
+
+# Put the patched classes before the upstream JAR so Java loads the overlay.
+sed -i "s|^CLASSPATH=\$APP_HOME|CLASSPATH=\$APP_HOME/lib/mapsforge-parallel-classes:\$APP_HOME/lib/$MAPSFORGE_JAR_NAME:\$APP_HOME|" "$OSMOSIS_WRAPPER"
+chmod +x "$OSMOSIS_WRAPPER"
 
 TAG_CONF_FILE="$SCRIPT_DIR/tag-binavi.xml"
 TAG_TRANSFORM_FILE="$SCRIPT_DIR/tag-binavi-transform.xml"
@@ -79,7 +78,7 @@ PRECLIP_CACHE_DIR="${MAP_PRECLIP_CACHE_DIR:-$SCRIPT_DIR/tmp/osmium-preclip}"
 TMP_DIR="${JAVA_TMP_DIR:-$SCRIPT_DIR/tmp}"
 JAVA_XMS="${JAVA_XMS:-}"
 JAVA_XMX="${JAVA_XMX:-}"
-export CLASSPATH="$OSMOSIS_DIR/lib/mapsforge-map-writer-${MAPSFORGE_WRITER_VERSION}-jar-with-dependencies.jar:$CLASSPATH"
+export CLASSPATH="$OSMOSIS_DIR/lib/mapsforge-parallel-classes:$MAPSFORGE_WRITER_JAR:$CLASSPATH"
 
 # Create directories
 DOWNLOAD_DIR="$SCRIPT_DIR/download"

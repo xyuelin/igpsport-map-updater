@@ -12,12 +12,15 @@ before installing an update.
 ## Requirements
 
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
-- Java 17+
+- JDK 17+ (the compiler builds a small Mapsforge writer overlay on first run)
+- Git
 - Internet access and several GB of free disk space
 - Windows PowerShell, or Bash on Linux/macOS
 
-Osmosis and the Mapsforge writer are downloaded on the first build. Linux and
-macOS also need `curl`, `unzip`, and `bc`.
+Osmosis and the Mapsforge writer are downloaded on the first build. The
+version-pinned Mapsforge 0.27.0 sources are patched and compiled with `javac`;
+the resulting classes are cached in the Osmosis installation. Linux and macOS
+also need `curl`, `unzip`, and `bc`.
 
 ## Build a BiNavi package
 
@@ -40,6 +43,15 @@ The compiler generates the main map and writes a ZIP to `packages/`. Use
 `--dry-run` to print the map-generation and packaging commands without
 executing them. Optional `--label`, `--name`, `--package-dir`, and
 `--output-dir` arguments customize the package.
+
+Mapsforge's original `threads` option only parallelizes part of way geometry
+preprocessing. This build also processes map tiles concurrently and writes
+their data and indexes back in the original tile order, so the result remains
+one complete `.map` file. Set `MAP_WRITER_THREADS` to control the worker count;
+for example, `MAP_WRITER_THREADS=8` on Linux/macOS or
+`$env:MAP_WRITER_THREADS = "8"` in PowerShell. Higher values use more memory
+for per-worker tile buffers, so increase gradually and benchmark on the target
+server.
 
 On Linux/macOS, the Docker image can provide Java and the map-generation
 environment:

@@ -19,7 +19,8 @@ RUN apt-get update \
         bc \
         ca-certificates \
         curl \
-        default-jre-headless \
+        default-jdk-headless \
+        git \
         osmium-tool \
         python3 \
         python3-venv \

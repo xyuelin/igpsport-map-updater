@@ -2,6 +2,15 @@
 
 This repository contains tooling for compiling BiNavi Mapsforge `.map` files from OpenStreetMap data. Generated map files are not stored in Git by default because they are large binary artifacts and are derived from third-party map data.
 
+## Third-Party Build Source
+
+The parallel tile-writer patch in `patches/mapsforge/` modifies Mapsforge 0.27.0
+source code, which is distributed under the Apache License 2.0. The build
+downloads the upstream source from
+https://github.com/mapsforge/mapsforge/tree/0.27.0 and compiles only the
+patched writer classes at runtime. The patch is provided under the same
+license.
+
 ## Required Attribution
 
 If you publish generated maps, include this attribution with the release, download page, or other distribution location:
